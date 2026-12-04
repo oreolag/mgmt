@@ -24,10 +24,11 @@ if [[ ! "$OMGMT_PATH" -ef "$software_dir" ]]; then
 fi
 
 if [[ "$ref" == main ]]; then
-  printf 'Update omgmt to main? [y/N]: ' >&2
+  confirmation="$(python3 "$OMGMT_PATH/src/odev_messages.py" --success confirm_update_main omgmt)" || exit 1
 else
-  printf 'Update omgmt? [y/N]: ' >&2
+  confirmation="$(python3 "$OMGMT_PATH/src/odev_messages.py" --success confirm_update omgmt)" || exit 1
 fi
+printf '%s' "$confirmation" >&2
 if ! read -r answer || [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
   exit 0
 fi
