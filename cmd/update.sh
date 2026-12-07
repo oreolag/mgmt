@@ -84,7 +84,7 @@ printf '%s\n' "$release_date" > "$checkout/RELEASE_DATE"
 
 # Build the same software and cluster template archives as install.sh.
 COPYFILE_DISABLE=1 tar -chf "$checkout/templates/cluster.tar" -C "$checkout" \
-  --exclude='.DS_Store' hosts group_vars cmdb
+  --exclude='.DS_Store' hosts group_vars cmdb keys/README.md
 mkdir "$snapshot"
 COPYFILE_DISABLE=1 tar -cf - -C "$checkout" --exclude='.git' --exclude='.DS_Store' \
   --exclude='./hosts' --exclude='./group_vars' --exclude='./cmdb' . |

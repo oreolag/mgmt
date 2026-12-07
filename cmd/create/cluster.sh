@@ -117,12 +117,12 @@ if [[ -f "$software/templates/cluster.tar" ]]; then
   tar -xf "$software/templates/cluster.tar" -C "$staging"
 else
   # A source checkout has the starter files in the repository root.
-  COPYFILE_DISABLE=1 tar -chf - -C "$software" --exclude='.DS_Store' hosts group_vars cmdb |
+  COPYFILE_DISABLE=1 tar -chf - -C "$software" --exclude='.DS_Store' hosts group_vars cmdb keys/README.md |
     tar -xf - -C "$staging"
 fi
 
 mkdir "$cluster_dir"
-mv "$staging/hosts" "$staging/group_vars" "$staging/cmdb" "$cluster_dir/"
+mv "$staging/hosts" "$staging/group_vars" "$staging/cmdb" "$staging/keys" "$cluster_dir/"
 
 # Configure Git identity if missing, then commit and push only the new files.
 if [[ -z "$(git config user.name || true)" ]]; then
