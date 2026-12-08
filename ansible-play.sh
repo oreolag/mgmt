@@ -73,7 +73,10 @@ playbook_name="${playbook##*/}"
 playbook_name="${playbook_name%.yml}"
 playbook_name="${playbook_name%.yaml}"
 playbook_name="${playbook_name#oreol.mgmt.}"
-if [[ $playbook_name == tailscale_install ]]; then
+if [[ $playbook_name == tailscale_install ||
+      $playbook_name == slurm_install_controllers ||
+      $playbook_name == slurm_install_munge ||
+      $playbook_name == slurm_install_workers ]]; then
     # Respect an explicitly supplied Vault password source.
     vault_option=false
     for option in "$@"; do
