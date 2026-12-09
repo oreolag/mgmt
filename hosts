@@ -27,3 +27,10 @@ odev_development_servers
 
 # kubernetes
 # ...
+
+# management
+[managed_servers:children]
+storage_servers
+odev_servers
+slurm_controllers
+slurm_workers
