@@ -1,2 +1,29 @@
 [local]
 localhost ansible_connection=local
+
+# infrastructure
+[storage_servers]
+# storage-01
+
+# odev
+[odev_reservation_servers]
+# reservation-01
+
+[odev_development_servers]
+# development-01
+# development-02
+
+[odev_servers:children]
+odev_reservation_servers
+odev_development_servers
+
+# slurm
+[slurm_controllers]
+# slurm-01
+
+[slurm_workers]
+# development-01
+# development-02
+
+# kubernetes
+# ...
