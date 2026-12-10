@@ -43,14 +43,35 @@ if [[ -n "${clusters[1]:-}" ]]; then
   mandatory_flags="${mandatory_flags:+$mandatory_flags,}cluster"
 fi
 
+# resolve the playbook before asking for hosts
+resolve_playbook() {
+  # check if the playbook exists
+  playbook="$workspace/playbooks/$name.yml"
+  if [[ ! -f "$playbook" ]]; then
+    playbook="$workspace/playbooks/$name.yaml"
+  fi
+  if [[ "$name" == oreol.mgmt.* || ! -f "$playbook" ]]; then
+    collection_name="${name#oreol.mgmt.}"
+    collection_name="${collection_name//-/_}"
+    collection_playbook="$software/collections/ansible_collections/oreol/mgmt/playbooks/$collection_name"
+    if [[ ! -f "$collection_playbook.yml" && ! -f "$collection_playbook.yaml" ]]; then
+      python3 "$software/src/odev_messages.py" --error playbook_not_found -- "$name"
+      exit 1
+    fi
+    playbook="oreol.mgmt.$collection_name"
+  fi
+}
+
 # validate supplied values before prompting, then validate each answer
 name="-"
 cluster="-"
-hosts="local"
+hosts="-"
 vars="-"
+resolved_name=""
+prompt_flags=("${flags[@]}")
 for field in "" ${mandatory_flags//,/ }; do
   parsed_flags="$("$software/src/cmd_prompt.sh" --required "$mandatory_flags" \
-    --field "$field" --params ${flags[@]+"${flags[@]}"} -- "$parsed_flags")" || exit 1
+    --field "$field" --params ${prompt_flags[@]+"${prompt_flags[@]}"} -- "$parsed_flags")" || exit 1
   while IFS='=' read -r key value; do
     case "$key" in
       cluster) cluster="$value" ;;
@@ -63,6 +84,39 @@ for field in "" ${mandatory_flags//,/ }; do
   if [[ "$name" != "-" && ! "${name#oreol.mgmt.}" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
     python3 "$software/src/odev_messages.py" --error invalid_playbook_name -- "$name"
     exit 1
+  fi
+
+  # read the playbook suggestion without selecting hosts automatically
+  if [[ "$name" != "-" && "$name" != "$resolved_name" ]]; then
+    if [[ "${name#oreol.mgmt.}" != "odev_install_local" ]]; then
+      resolve_playbook
+      default_file="$playbook"
+      if [[ "$playbook" == oreol.mgmt.* ]]; then
+        default_file="$collection_playbook.yml"
+        [[ -f "$default_file" ]] || default_file="$collection_playbook.yaml"
+      fi
+      hosts_default="$(python3 - "$default_file" <<'PYTHON'
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    plays = yaml.safe_load(stream)
+variables = (plays[0].get("vars") or {}) if isinstance(plays, list) and plays else {}
+value = variables.get("hosts_default", "")
+if value and (not isinstance(value, str) or any(c in value for c in "\n\r,")):
+    sys.exit("Invalid hosts_default: expected a single host pattern")
+print(value or "-")
+PYTHON
+)" || exit 1
+      prompt_flags=()
+      for spec in "${flags[@]}"; do
+        if [[ "$spec" == hosts,* ]]; then
+          spec="${spec%,*},$hosts_default"
+        fi
+        prompt_flags+=("$spec")
+      done
+    fi
+    resolved_name="$name"
   fi
 done
 
@@ -117,21 +171,8 @@ if [[ "${name#oreol.mgmt.}" == "odev_install_local" ]]; then
     "$cli_local_path")"
   args+=(--extra-vars "$cli_vars")
 else
-  # check if the playbook exists
-  playbook="$workspace/playbooks/$name.yml"
-  if [[ ! -f "$playbook" ]]; then
-    playbook="$workspace/playbooks/$name.yaml"
-  fi
-  if [[ "$name" == oreol.mgmt.* || ! -f "$playbook" ]]; then
-    collection_name="${name#oreol.mgmt.}"
-    collection_name="${collection_name//-/_}"
-    collection_playbook="$software/collections/ansible_collections/oreol/mgmt/playbooks/$collection_name"
-    if [[ ! -f "$collection_playbook.yml" && ! -f "$collection_playbook.yaml" ]]; then
-      python3 "$software/src/odev_messages.py" --error playbook_not_found -- "$name"
-      exit 1
-    fi
-    playbook="oreol.mgmt.$collection_name"
-  fi
+  # already resolved before prompting for hosts
+  :
 fi
 
 exec "$software/ansible-play.sh" "$playbook" "$hosts" "${args[@]}"
