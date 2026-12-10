@@ -90,12 +90,20 @@ for field in "" ${mandatory_flags//,/ }; do
   if [[ "$name" != "-" && "$name" != "$resolved_name" ]]; then
     if [[ "${name#oreol.mgmt.}" != "odev_install_local" ]]; then
       resolve_playbook
-      default_file="$playbook"
-      if [[ "$playbook" == oreol.mgmt.* ]]; then
-        default_file="$collection_playbook.yml"
-        [[ -f "$default_file" ]] || default_file="$collection_playbook.yaml"
-      fi
-      hosts_default="$(python3 - "$default_file" <<'PYTHON'
+      if [[ "$hosts" == "-" ]]; then
+        default_file="$playbook"
+        if [[ "$playbook" == oreol.mgmt.* ]]; then
+          default_file="$collection_playbook.yml"
+          [[ -f "$default_file" ]] || default_file="$collection_playbook.yaml"
+        fi
+        # use Ansible's Python, which already includes its YAML dependency
+        ansible_version="$(ansible-playbook --version)" || exit 1
+        ansible_python="$(sed -n 's/^ *python version = .* (\([^()]*\))$/\1/p' <<< "$ansible_version")"
+        if [[ -z "$ansible_python" || ! -x "$ansible_python" ]]; then
+          python3 "$software/src/odev_messages.py" --error missing_tool -- "Ansible Python"
+          exit 1
+        fi
+        hosts_default="$("$ansible_python" - "$default_file" <<'PYTHON'
 import sys
 import yaml
 
@@ -107,14 +115,15 @@ if value and (not isinstance(value, str) or any(c in value for c in "\n\r,")):
     sys.exit("Invalid hosts_default: expected a single host pattern")
 print(value or "-")
 PYTHON
-)" || exit 1
-      prompt_flags=()
-      for spec in "${flags[@]}"; do
-        if [[ "$spec" == hosts,* ]]; then
-          spec="${spec%,*},$hosts_default"
-        fi
-        prompt_flags+=("$spec")
-      done
+  )" || exit 1
+        prompt_flags=()
+        for spec in "${flags[@]}"; do
+          if [[ "$spec" == hosts,* ]]; then
+            spec="${spec%,*},$hosts_default"
+          fi
+          prompt_flags+=("$spec")
+        done
+      fi
     fi
     resolved_name="$name"
   fi
