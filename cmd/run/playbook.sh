@@ -40,7 +40,7 @@ for directory in "$workspace"/clusters/*; do
   clusters+=("$candidate")
 done
 if [[ -n "${clusters[1]:-}" ]]; then
-  mandatory_flags="${mandatory_flags:+$mandatory_flags,}cluster"
+  mandatory_flags="cluster${mandatory_flags:+,$mandatory_flags}"
 fi
 
 # resolve the playbook before asking for hosts
@@ -90,12 +90,26 @@ for field in "" ${mandatory_flags//,/ }; do
   if [[ "$name" != "-" && "$name" != "$resolved_name" ]]; then
     if [[ "${name#oreol.mgmt.}" != "odev_install_local" ]]; then
       resolve_playbook
-      if [[ "$hosts" == "-" ]]; then
+    fi
+    if [[ "$hosts" == "-" ]]; then
+      if [[ "${name#oreol.mgmt.}" == "odev_install_local" ]]; then
+        # select a cluster before reading its local installer configuration
+        if [[ "$cluster" == "-" && -z "${clusters[1]:-}" ]]; then
+          cluster="${clusters[0]:--}"
+        fi
+        [[ "$cluster" != "-" ]] || continue
+        if [[ ! "$cluster" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ || ! -d "$workspace/clusters/$cluster" ]]; then
+          printf 'Cluster not found: %s\n' "$cluster" >&2
+          exit 1
+        fi
+        default_file="$workspace/clusters/$cluster/group_vars/all/main.yml"
+      else
         default_file="$playbook"
         if [[ "$playbook" == oreol.mgmt.* ]]; then
           default_file="$collection_playbook.yml"
           [[ -f "$default_file" ]] || default_file="$collection_playbook.yaml"
         fi
+      fi
         # use Ansible's Python, which already includes its YAML dependency
         ansible_version="$(ansible-playbook --version)" || exit 1
         ansible_python="$(sed -n 's/^ *python version = .* (\([^()]*\))$/\1/p' <<< "$ansible_version")"
@@ -103,12 +117,19 @@ for field in "" ${mandatory_flags//,/ }; do
           python3 "$software/src/odev_messages.py" --error missing_tool -- "Ansible Python"
           exit 1
         fi
-        hosts_default="$("$ansible_python" - "$default_file" <<'PYTHON'
+        hosts_default="$("$ansible_python" - "$default_file" "${name#oreol.mgmt.}" <<'PYTHON'
 import sys
 import yaml
 
 with open(sys.argv[1], encoding="utf-8") as stream:
     plays = yaml.safe_load(stream)
+if sys.argv[2] == "odev_install_local":
+    from pathlib import Path
+    local_path = (plays.get("cli") or {}).get("local_path", "") if isinstance(plays, dict) else ""
+    if not local_path or not Path(local_path).is_absolute():
+        sys.exit("Invalid cli.local_path: expected an absolute local checkout path")
+    with (Path(local_path) / "install.yml").open(encoding="utf-8") as stream:
+        plays = yaml.safe_load(stream)
 variables = (plays[0].get("vars") or {}) if isinstance(plays, list) and plays else {}
 value = variables.get("hosts_default", "")
 if value and (not isinstance(value, str) or any(c in value for c in "\n\r,")):
@@ -123,7 +144,6 @@ PYTHON
           fi
           prompt_flags+=("$spec")
         done
-      fi
     fi
     resolved_name="$name"
   fi
