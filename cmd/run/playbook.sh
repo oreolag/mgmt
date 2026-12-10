@@ -121,15 +121,22 @@ for field in "" ${mandatory_flags//,/ }; do
 import sys
 import yaml
 
+# Read metadata without decrypting unrelated Ansible Vault values.
+class MetadataLoader(yaml.SafeLoader):
+    pass
+
+vault_value = object()
+MetadataLoader.add_constructor("!vault", lambda loader, node: vault_value)
+
 with open(sys.argv[1], encoding="utf-8") as stream:
-    plays = yaml.safe_load(stream)
+    plays = yaml.load(stream, Loader=MetadataLoader)
 if sys.argv[2] == "odev_install_local":
     from pathlib import Path
     local_path = (plays.get("cli") or {}).get("local_path", "") if isinstance(plays, dict) else ""
-    if not local_path or not Path(local_path).is_absolute():
+    if not isinstance(local_path, str) or not local_path or not Path(local_path).is_absolute():
         sys.exit("Invalid cli.local_path: expected an absolute local checkout path")
     with (Path(local_path) / "install.yml").open(encoding="utf-8") as stream:
-        plays = yaml.safe_load(stream)
+        plays = yaml.load(stream, Loader=MetadataLoader)
 variables = (plays[0].get("vars") or {}) if isinstance(plays, list) and plays else {}
 value = variables.get("hosts_default", "")
 if value and (not isinstance(value, str) or any(c in value for c in "\n\r,")):
